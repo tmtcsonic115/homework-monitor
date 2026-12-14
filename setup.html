@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>設定精靈｜作業監視器</title>
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#ffb36b">
+<script src="firebase-config.js"></script>
+<script type="module" src="fb-sync.js?v=17"></script>
+<script src="qrcode.js" defer></script>
+<style>
+:root{--bg:#fff4e6;--paper:#fffaf3;--ink:#3b2418;--soft:#8a6a55;--line:#f0d3b4;--accent:#ffb36b;--accent2:#ff8f3f;--ok:#2b8a3e;--red:#c92a2a;--blue:#1c7ed6;
+  font-family:"LXGW WenKai TC","Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-size:17px;line-height:1.6}
+header{background:linear-gradient(180deg,var(--accent),var(--bg));padding:22px 16px 8px;text-align:center}
+h1{margin:0;font-size:28px}
+header p{margin:6px 0 0;color:var(--soft)}
+main{max-width:860px;margin:0 auto;padding:0 14px 60px}
+.card{background:var(--paper);border:2px solid var(--line);border-radius:18px;padding:16px 18px;margin:14px 0}
+.card h2{margin:0 0 6px;font-size:21px;display:flex;gap:10px;align-items:center}
+.num{flex:none;display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--accent2);color:#fff;font-size:18px}
+.card.done .num{background:var(--ok)}
+ol,ul{padding-left:1.3em;margin:6px 0}
+li{margin:3px 0}
+.note{color:var(--soft);font-size:15px}
+.btn{font:inherit;font-size:17px;min-height:46px;padding:6px 16px;border-radius:12px;border:2px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.btn.main{background:var(--accent2);border-color:var(--accent2);color:#fff;font-weight:700}
+.btn:disabled{opacity:.5}
+.btn:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+textarea,input[type=text]{font:inherit;font-size:16px;width:100%;border:2px solid var(--line);border-radius:12px;padding:8px 10px;background:#fff;color:var(--ink)}
+textarea{min-height:150px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
+pre{background:#2b1a10;color:#ffe8cc;padding:12px;border-radius:12px;overflow:auto;font-size:13.5px;line-height:1.45}
+code{background:#fff0dc;padding:0 4px;border-radius:4px}
+.msg{padding:10px 12px;border-radius:12px;margin:8px 0}
+.msg.ok{background:#ebfbee;border:2px solid #8ce99a;color:var(--ok)}
+.msg.err{background:#fff5f5;border:2px solid #ffa8a8;color:var(--red)}
+.msg.info{background:#e7f5ff;border:2px solid #a5d8ff;color:#1864ab}
+.hidden{display:none!important}
+#qr{display:inline-block;background:#fff;padding:8px;border-radius:12px;border:2px solid var(--line)}
+#qr img{display:block;width:220px;height:220px;image-rendering:pixelated}
+a{color:#c2410c}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎒 作業監視器・設定精靈</h1>
+  <p>每個家庭使用<b>自己的</b> Firebase（免費）和<b>自己的</b> Google 帳號，資料只會存在你自己的專案裡。</p>
+</header>
+<main>
+  <div class="msg info hidden" id="importedMsg">✅ 已從設定連結匯入 Firebase 設定。請按下方「登入 Google 測試」確認可以連線。</div>
+
+  <section class="card" id="stCur">
+    <h2>目前狀態</h2>
+    <div id="curState"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">1</span>建立免費的 Firebase 專案</h2>
+    <ol>
+      <li>用電腦打開 <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">Firebase 主控台</a>，用你的 Google 帳號登入。</li>
+      <li>按「建立專案」（Create a project），名稱隨意，例如 <code>homework-monitor</code>。Google Analytics 可以關掉。</li>
+      <li>免費的 Spark 方案就夠用，不用綁信用卡。</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">2</span>開啟 Google 登入</h2>
+    <ol>
+      <li>左邊選單「建構（Build）→ Authentication」→ 按「開始使用」。</li>
+      <li>「登入方式（Sign-in method）」→ 選「Google」→ 啟用 → 選一個支援信箱 → 儲存。</li>
+      <li>「設定（Settings）→ 已授權網域（Authorized domains）」→ 按「新增網域」，加入這個網站的網域：<br><code id="hostName"></code></li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">3</span>建立資料庫並貼上安全規則</h2>
+    <ol>
+      <li>左邊選單「建構 → Firestore Database」→「建立資料庫」→ 位置選 <code>asia-east1（台灣）</code> → 選「以正式版模式啟動」。</li>
+      <li>填入可以使用這個作業監視器的 Google 信箱（爸爸、媽媽、孩子平板登入的帳號），用逗號隔開：
+        <input type="text" id="emails" placeholder="例如：dad@gmail.com, mom@gmail.com" autocomplete="off" style="margin:6px 0"></li>
+      <li>到 Firestore 的「規則（Rules）」分頁，把裡面的內容全部換成下面這段，按「發布」：</li>
+    </ol>
+    <pre id="rules"></pre>
+    <div class="row"><button class="btn" id="copyRules">📋 複製規則</button><span class="note">只有清單裡的信箱能讀寫，其他人都進不來。</span></div>
+  </section>
+
+  <section class="card" id="stPaste">
+    <h2><span class="num">4</span>貼上你的 Firebase 設定</h2>
+    <ol>
+      <li>Firebase 主控台左上角齒輪 →「專案設定」→ 往下到「你的應用程式」→ 按 <code>&lt;/&gt;</code>（網頁）圖示 → 取個暱稱 → 註冊應用程式。</li>
+      <li>畫面會出現一段 <code>const firebaseConfig = { apiKey: "...", ... };</code>，把<b>整段複製</b>貼到下面：</li>
+    </ol>
+    <textarea id="cfgIn" spellcheck="false" placeholder='const firebaseConfig = {
+  apiKey: "AIza...",
+  authDomain: "你的專案.firebaseapp.com",
+  projectId: "你的專案",
+  storageBucket: "你的專案.firebasestorage.app",
+  messagingSenderId: "1234567890",
+  appId: "1:1234567890:web:abcdef"
+};'></textarea>
+    <div class="row"><button class="btn main" id="saveCfg">💾 儲存設定</button><span class="note">這段設定不是密碼，可以放心貼；資料的安全是靠第 3 步的規則保護。</span></div>
+    <div id="saveMsg"></div>
+  </section>
+
+  <section class="card" id="stTest">
+    <h2><span class="num">5</span>登入 Google 測試</h2>
+    <p>用第 3 步清單裡的 Google 帳號登入，系統會試著讀寫一次資料庫。</p>
+    <div class="row"><button class="btn main" id="testBtn">🔐 登入 Google 測試</button><button class="btn" id="testRedirect">🔄 改用整頁跳轉登入</button></div>
+    <div id="testMsg"></div>
+  </section>
+
+  <section class="card" id="stShare">
+    <h2><span class="num">6</span>其他裝置一鍵設定</h2>
+    <p>孩子的平板、爸爸媽媽的手機都要用同一組 Firebase 設定。用另一台裝置掃 QR code 或打開下面的連結，就會自動設定好（之後各自登入 Google）。</p>
+    <div class="row" style="align-items:flex-start"><div id="qr"></div>
+      <div style="flex:1;min-width:240px"><input type="text" id="shareLink" readonly>
+        <div class="row"><button class="btn" id="copyLink">📋 複製連結</button><a class="btn" id="parentLink" href="#">📱 家長手機用的連結</a></div>
+        <p class="note">平板打開「作業監視器」主畫面；爸爸媽媽手機建議打開「家長監控台」。</p></div></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">7</span>開始使用</h2>
+    <ul>
+      <li>到「⚙️ → 📚 內容管理」輸入要複習的生字、ㄋ本、數學題目和英語單字。</li>
+      <li>手機推播通知：在平板「今天作業」最下面的設定，用免費的 ntfy App 訂閱。</li>
+      <li>平板用 Chrome 打開後，選單裡「加到主畫面」，就能像 App 一樣全螢幕使用。</li>
+    </ul>
+    <div class="row"><a class="btn main" id="goNext" href="index.html">🚀 打開作業監視器</a><a class="btn" href="content.html">📚 內容管理</a><a class="btn" href="parent.html">📱 家長監控台</a></div>
+    <details class="note" style="margin-top:8px"><summary>要換成另一個 Firebase 專案？</summary>
+      <p>在第 4 步重新貼上新的設定即可。<button class="btn" id="clearCfg" style="min-height:36px;font-size:15px">清除這台裝置的設定</button></p></details>
+  </section>
+</main>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const next=new URLSearchParams(location.search).get('next')||'index.html';
+if(/^[a-z]+\.html$/.test(next))$('#goNext').href=next;
+$('#hostName').textContent=location.hostname||'（你的網站網域）';
+if(window.GY_CONFIG_IMPORTED)$('#importedMsg').classList.remove('hidden');
+
+/* 規則 */
+function rules(){const em=($('#emails').value||'').split(/[,，;\s]+/).map(x=>x.trim().toLowerCase()).filter(x=>/.+@.+\..+/.test(x));
+  try{localStorage.setItem('gy-setup-emails',em.join(', '))}catch(e){}
+  const list=em.length?em.map(x=>`'${x}'`).join(', '):"'你的信箱@gmail.com'";
+  return `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /family/main/{document=**} {
+      allow read, write: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in [${list}];
+    }
+  }
+}`}
+try{$('#emails').value=localStorage.getItem('gy-setup-emails')||''}catch(e){}
+const drawRules=()=>{$('#rules').textContent=rules()};
+$('#emails').addEventListener('input',drawRules);drawRules();
+async function copy(t,btn){try{await navigator.clipboard.writeText(t);const o=btn.textContent;btn.textContent='✅ 已複製';setTimeout(()=>btn.textContent=o,1500)}catch(e){prompt('請手動複製：',t)}}
+$('#copyRules').onclick=e=>copy(rules(),e.currentTarget);
+
+/* 目前狀態 */
+function drawState(){const c=gyConfig.get(),fb=window.gyFB,u=fb&&fb.getUser&&fb.getUser();
+  $('#curState').innerHTML=!c?'<div class="msg err">還沒有 Firebase 設定，請照下面步驟完成（大約 10 分鐘）。</div>'
+    :`<div class="msg ok">✅ 已設定 Firebase 專案：<b>${esc(c.projectId)}</b>${gyConfig.hardcoded()?'（寫在網站的 firebase-config.js 裡）':''}${u?`<br>已登入：${esc(u.email)}`:'<br>還沒登入 Google'}</div>`;
+  $('#stShare').classList.toggle('hidden',!c);$('#stTest').classList.toggle('hidden',!c);
+  if(c){$('#cfgIn').placeholder='（已設定：'+c.projectId+'）要換專案才需要重新貼上';drawShare()}}
+function drawShare(){const link=gyConfig.shareLink('index.html');$('#shareLink').value=link;$('#parentLink').href=gyConfig.shareLink('parent.html');
+  const qrBox=$('#qr');const make=()=>{try{const q=qrcode(0,'L');q.addData(link);q.make();qrBox.innerHTML=q.createImgTag(4,8)}catch(e){qrBox.innerHTML='<p class="note">（QR code 載入失敗，請用複製連結）</p>'}};
+  if(window.qrcode)make();else window.addEventListener('load',()=>window.qrcode?make():null,{once:true})}
+$('#copyLink').onclick=e=>copy($('#shareLink').value,e.currentTarget);
+$('#parentLink').onclick=e=>{e.preventDefault();copy($('#parentLink').href,e.currentTarget)};
+
+/* 儲存設定 */
+$('#saveCfg').onclick=()=>{const o=gyConfig.parse($('#cfgIn').value);
+  if(!o){$('#saveMsg').innerHTML='<div class="msg err">讀不到設定：請確認有貼上包含 apiKey、projectId、appId 的那一整段。</div>';return}
+  gyConfig.save(o);$('#saveMsg').innerHTML=`<div class="msg ok">✅ 已儲存（專案：${esc(o.projectId)}），重新載入中…</div>`;
+  setTimeout(()=>{location.href=location.pathname+location.search+'#stTest';location.reload()},700)};
+$('#clearCfg').onclick=()=>{if(!confirm('清除這台裝置的 Firebase 設定？（雲端資料不會被刪除）'))return;gyConfig.clear();try{indexedDB.deleteDatabase('firebaseLocalStorageDb')}catch(e){}location.reload()};
+
+/* 測試登入與讀寫 */
+async function runTest(){const fb=window.gyFB,box=$('#testMsg');const u=fb.getUser();if(!u)return;
+  box.innerHTML=`<div class="msg info">已登入 ${esc(u.email)}，測試資料庫讀寫中…</div>`;
+  try{await fb.loadMetaCloud();await fb.saveMetaCloud({setupTestAt:Date.now(),setupBy:u.email||''});
+    box.innerHTML=`<div class="msg ok">🎉 成功！${esc(u.email)} 可以讀寫資料庫。現在可以到第 6 步設定其他裝置，或直接開始使用。</div>`;$('#stTest').classList.add('done')}
+  catch(e){const code=(e&&(e.code||e.message))||'';
+    box.innerHTML=/permission-denied|insufficient/i.test(code)
+      ?`<div class="msg err">⚠️ 權限被拒：請確認第 3 步規則裡有 <code>${esc((u.email||'').toLowerCase())}</code>，而且有按「發布」。改完等 1 分鐘再按一次測試。</div>`
+      :/not-found|NOT_FOUND|database/i.test(code)?`<div class="msg err">⚠️ 找不到資料庫：請確認第 3 步已經「建立資料庫」。（${esc(code)}）</div>`
+      :`<div class="msg err">⚠️ 測試失敗：${esc(code)}</div>`}}
+function boot(){const fb=window.gyFB;drawState();
+  fb.onUser(u=>{drawState();if(u)runTest()});
+  $('#testBtn').onclick=async()=>{const box=$('#testMsg');
+    if(fb.getUser()){runTest();return}
+    box.innerHTML='<div class="msg info">正在開啟 Google 登入視窗…</div>';
+    try{await fb.loginGoogle()}catch(e){const code=(e&&(e.code||e.message))||'';
+      box.innerHTML=/unauthorized-domain/.test(code)?`<div class="msg err">⚠️ 網域沒有授權：請到第 2 步把 <code>${esc(location.hostname)}</code> 加進「已授權網域」。</div>`
+        :/operation-not-allowed|configuration-not-found/.test(code)?'<div class="msg err">⚠️ 還沒開啟 Google 登入：請完成第 2 步。</div>'
+        :/api-key|invalid-api-key/.test(code)?'<div class="msg err">⚠️ 設定的 apiKey 不正確，請回第 4 步重新貼上。</div>'
+        :`<div class="msg err">登入未完成：${esc(code)}。可以改按「整頁跳轉登入」。</div>`}};
+  $('#testRedirect').onclick=()=>fb.loginGoogleRedirect().catch(e=>$('#testMsg').innerHTML=`<div class="msg err">${esc(e.code||e.message)}</div>`);
+  window.addEventListener('gyfb-error',ev=>{const e=ev.detail||{};$('#testMsg').innerHTML=`<div class="msg err">⚠️ ${esc(e.code||e.message||'')}</div>`});
+}
+drawState();
+if(window.gyFB)boot();else window.addEventListener('gyfb-ready',boot,{once:true});
+}
+</script>
+</body>
+</html>

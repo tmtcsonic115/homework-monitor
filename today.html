@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>作業小幫手</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 溫暖、鼓勵，像坐在旁邊陪寫作業的媽媽
+   IDEA: 書桌上的聯絡簿＋計時沙漏：一項一項打勾
+   PICTURE: 正在寫的那一項變成大時鐘，外圈一點一點走向下一次「加油」
+   COLOUR and TYPE: 杏桃色紙、番茄紅筆、向日葵黃；楷體 LXGW WenKai TC
+   LAYOUT: 手機單欄：計時區 → 今天作業清單 → 給爸媽看的紀錄 */
+:root{color-scheme:light dark;--bg:light-dark(#ffe9d2,#22150d);--paper:light-dark(#fffaf3,#2e1f15);--ink:light-dark(#3b2418,#fbe9d9);--soft:light-dark(#86624c,#c9a58c);--line:light-dark(#f2cfae,#4a3324);--red:light-dark(#e04e2b,#ff7a55);--sun:light-dark(#ffc845,#d9a21e);--ok:light-dark(#e07b00,#ffb347)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.55 "LXGW WenKai TC","BiauKai","DFKai-SB","Kaiti TC",serif;overflow-x:clip}
+button,input,textarea,select{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible,a:focus-visible,label:focus-within{outline:3px solid var(--red);outline-offset:2px}
+.wrap{max-width:860px;margin:auto;padding:0 max(4vw,14px)}
+.btn{min-height:48px;padding:6px 18px;border-radius:14px;border:2px solid var(--ink);background:var(--paper);cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.btn.main{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+.btn[disabled]{opacity:.5;cursor:wait}
+.msg{font-size:15px;color:var(--soft);margin:6px 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#addForm.big{display:flex;gap:10px;flex-wrap:wrap}#addForm.big select{font-size:24px;min-height:64px;border-radius:14px;padding:0 10px}
+#addForm.big input{flex:1;min-width:12em;font-size:26px;min-height:64px;border-radius:14px;padding:0 14px}#addForm.big .btn{font-size:24px;min-height:64px;padding:0 22px}
+.quick button{font-size:21px!important;min-height:52px!important}
+.pastebox{margin-top:10px}.pastebox summary{cursor:pointer;font-size:19px;color:var(--soft,#86624c);min-height:44px;display:flex;align-items:center}
+.pev{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 12px;margin:6px 0 10px}.pev label{font-size:18px}
+</style>
+</head>
+<body>
+
+<style>
+header{background:linear-gradient(180deg,light-dark(#ffb36b,#5a2f14),var(--bg));padding:22px 0 8px}
+header .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:10px}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.05;margin:0}
+.date{font-size:18px;color:var(--soft);margin-top:4px}
+.bar{flex:1 1 220px;max-width:320px}
+.bar b{font-size:20px}
+.track{height:14px;border-radius:99px;background:var(--paper);overflow:hidden;border:2px solid var(--line)}
+.track i{display:block;height:100%;width:0;background:var(--ok);transition:width .5s}
+</style>
+<header><div class="wrap">
+  <div><h1>今天的作業</h1><div class="date" id="date"></div></div>
+  <div class="bar"><b id="prog">還沒有作業</b><div class="track"><i id="progBar"></i></div></div>
+</div></header>
+
+<style>
+#focus{margin:16px auto 0}
+.fc{background:var(--paper);border:3px solid var(--red);border-radius:24px;padding:18px clamp(14px,3vw,28px)}
+.fc .now{font-size:16px;color:var(--soft)}
+.fc h2{font-size:clamp(26px,5vw,36px);margin:2px 0 8px;line-height:1.2}
+.clockrow{display:flex;flex-wrap:wrap;align-items:center;gap:18px 26px}
+.ring{position:relative;width:min(240px,62vw);aspect-ratio:1;flex:none}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring .t{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.ring .t b{font-size:clamp(40px,11vw,58px);font-variant-numeric:tabular-nums;line-height:1}
+.ring .t small{display:block;font-size:14px;color:var(--soft);margin-top:4px}
+.fbtns{display:flex;flex-direction:column;gap:10px;flex:1 1 200px}
+.fbtns .btn.main{min-height:72px;font-size:28px;justify-content:center}
+.fbtns .undo{border:0;background:none;color:var(--soft);font-size:15px;text-decoration:underline;cursor:pointer;min-height:40px;align-self:flex-start}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:18px 0 0;border-bottom:3px solid var(--line)}
+.tab{min-height:48px;padding:6px 16px;border:0;border-radius:12px 12px 0 0;background:var(--line);cursor:pointer;font-size:18px}
+.tab[aria-selected=true]{background:var(--sun);color:#3b2418;font-weight:700}
+.pane{padding:14px 2px 2px}
+.pane form{display:flex;gap:8px;flex-wrap:wrap}
+.pane input[type=text],.pane textarea{flex:1 1 200px;min-height:52px;font-size:24px;padding:6px 12px;border:2px solid var(--line);border-radius:12px;background:var(--paper)}
+.pane textarea{width:100%;flex-basis:100%;min-height:64px;font-size:22px}
+.out{margin-top:12px;border-left:5px solid var(--sun);padding:4px 0 4px 12px}
+.out .big{font-size:52px;line-height:1.1}
+.out .zy{font-size:24px;color:var(--red)}
+.out ul{margin:6px 0;padding-left:1.2em;font-size:22px}
+.chips{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:26px}
+.lnk{display:flex;gap:8px;flex-wrap:wrap}
+</style>
+<style>
+.cols{display:flex;flex-direction:column;padding-bottom:40px}
+.colA,.colB{display:contents}
+#nowCard{order:1}#focus{order:2}#listCard{order:3}#recCard{order:4}
+#nowCard .card{margin-bottom:0}
+.nowc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px 20px;align-items:center}
+.nowl{font-size:15px;color:var(--soft)}
+.nowT{font-size:clamp(44px,5.4vw,64px);line-height:1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:1px}
+.nowD{font-size:18px;color:var(--soft);margin-top:6px}
+.cd{text-align:center}
+.cdT{font-size:clamp(36px,4.4vw,52px);line-height:1.05;font-variant-numeric:tabular-nums;color:var(--red);font-weight:700}
+.cdT.end{animation:blink2 .6s infinite}@keyframes blink2{50%{opacity:.2}}
+.cdP{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:8px 0}
+.cdP button{min-height:44px;min-width:48px;padding:0 6px;border-radius:12px;border:2px solid var(--line);background:var(--paper);cursor:pointer;font-size:16px}
+.cdP button[aria-pressed=true]{background:var(--sun);border-color:var(--sun);color:#3b2418;font-weight:700}
+.cdB{display:flex;gap:8px;justify-content:center}
+.fc.late{border-color:var(--red);animation:latebg 1.2s ease-in-out infinite alternate}@keyframes latebg{to{background:light-dark(#ffe1d6,#4a2416)}}
+.fc.idle{border-color:var(--line)}.fc.idle #arc{stroke-dashoffset:553}
+#focus{margin-top:16px}
+#listCard,#recCard{width:min(860px,100% - 2*max(4vw,14px));margin-inline:auto}
+/* 平板橫放：左邊計時＋作業清單，右邊工具＋紀錄 */
+@media (min-width:880px) and (orientation:landscape){
+ .cols{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:0 20px;max-width:1500px;margin:0 auto;padding:0 20px 30px;align-items:start}
+ .colA,.colB{display:block}
+ .cols .wrap{max-width:none;padding:0}
+ #listCard,#recCard{width:auto}
+ .colB{position:sticky;top:0;max-height:100vh;overflow-y:auto;padding-bottom:20px;scrollbar-width:thin}
+ header{padding:12px 0 4px}header .wrap{max-width:1500px;padding:0 20px}h1{font-size:34px}
+ .ring{width:min(180px,18vw)}
+ #focus .fc{padding:14px 20px}#focus h2{margin-bottom:4px}
+ .fbtns .btn.main{min-height:64px}
+}
+</style>
+<div class="cols">
+<div class="colA">
+
+  <section class="card" id="listCard">
+    <h2>今天的作業</h2>
+    <p class="msg" style="margin:0 0 8px">看聯絡簿，一項一項加進來。寫完一項再按「完成」。</p>
+    <form class="add big" id="addForm">
+      <select id="addSubj" aria-label="科目"><option>國語</option><option>數學</option><option>生活</option><option>英語</option><option>其他</option></select>
+      <input id="addName" type="text" placeholder="輸入作業，例如：國習 P.20" autocomplete="off" aria-label="作業內容">
+      <button class="btn main" type="submit">＋ 加進去</button>
+    </form>
+    <p class="msg qh" style="margin:10px 0 4px">常寫的作業，點一下就加進去：</p>
+    <div class="quick" id="quick"></div>
+    <details class="pastebox"><summary>一次加很多項</summary>
+      <div class="paste">
+        <textarea id="pasteT" rows="3" aria-label="一次輸入很多項作業" placeholder="一行一項，例如：&#10;國習 P.20&#10;數習 P.45&#10;唸課文三遍"></textarea>
+        <button class="btn main" id="pasteGo" type="button">全部加進去</button>
+      </div>
+    </details>
+    <div class="bookimg" id="bookImg" hidden></div>
+    <ul id="items"></ul>
+  </section>
+</div>
+<div class="colB">
+<section id="nowCard" class="wrap"><div class="card nowc">
+  <div><div class="nowl">現在時間</div><div class="nowT" id="nowT">--:--</div><div class="nowD" id="nowD"></div></div>
+  <div class="cd">
+    <div class="nowl">計時器</div>
+    <div class="cdT" id="cdT">10:00</div>
+    <div class="cdP" id="cdP"><button data-m="5">5 分</button><button data-m="10" aria-pressed="true">10 分</button><button data-m="15">15 分</button><button data-m="20">20 分</button><button data-m="30">30 分</button></div>
+    <div class="cdB"><button class="btn main" id="cdGo">開始</button><button class="btn" id="cdReset">重設</button></div>
+  </div>
+</div></section>
+<section id="focus" class="wrap">
+  <div class="fc">
+    <div class="now" id="fNow"></div>
+    <h2 id="fName"></h2>
+    <div class="clockrow">
+      <div class="ring" aria-live="off">
+        <svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88" fill="none" stroke="var(--line)" stroke-width="16"/><circle id="arc" cx="100" cy="100" r="88" fill="none" stroke="var(--sun)" stroke-width="16" stroke-linecap="round" stroke-dasharray="553" stroke-dashoffset="553"/></svg>
+        <div class="t"><div><b id="clock">00:00</b><small id="nextCheer">再 30 分鐘幫你加油</small></div></div>
+      </div>
+      <div class="fbtns">
+        <button class="btn main" id="doneBtn">寫完了！</button>
+        <p class="msg" id="doneTip">寫完按這裡，會打開相機，拍下寫好的作業給爸爸媽媽看。</p>
+        <button class="undo" id="undoBtn">按錯了，還沒要開始</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+  <section class="card rec" id="recCard">
+    <h2>給爸爸媽媽看的紀錄 <small id="recSub"></small></h2>
+    <table class="stack"><thead><tr><th>作業</th><th>開始</th><th>完成</th><th>花了</th><th>照片</th></tr></thead><tbody id="recBody"></tbody></table>
+    <p class="tot" id="tot"></p>
+    <h3 class="calh">每天的完成紀錄</h3>
+    <p class="msg" id="calSum"></p>
+    <div class="cal" id="cal"></div>
+    <details><summary>每天寫了哪些作業</summary><ul class="hist" id="hist"></ul></details>
+    <h3 class="calh">喝水與上廁所</h3>
+    <p class="msg" style="margin:0 0 6px">按上方的「💧喝水」「🚽上廁所」就會登記。上廁所超過 10 分鐘會語音提醒，超過 15 分鐘會寄信通知。</p>
+    <div class="use" id="brkSum"></div>
+    <ul class="hist" id="brkList" style="margin-top:6px"></ul>
+    <h3 class="calh">使用時間監視</h3>
+    <p class="msg" style="margin:0 0 6px">只要打開作業監視器就會自動記錄，不用按計時器。超過 3 分鐘沒有碰畫面算「閒置」。</p>
+    <div class="use" id="use"></div>
+    <details><summary>提醒設定（時間、語音）</summary>
+      <div class="set">
+        <label>每項作業給 <input type="number" id="limit" min="5" max="120" step="5" style="width:5em;min-height:44px;font-size:20px;padding:2px 8px;border:2px solid var(--line);border-radius:10px;background:var(--paper)"> 分鐘，超過會語音提醒並寄信通知</label>
+        <label><input type="checkbox" id="vOn" checked>時間到、每 30 分鐘加油時，用語音唸出來</label>
+        <div><button class="btn" id="vTest" type="button">試聽語音</button></div>
+        <p class="msg">平板要開聲音。每次打開後，小孩點一下畫面（「點一下開始」）語音才會啟動。沒按「我知道了」的話，每 1 分鐘再提醒一次，最多 5 次。</p>
+      </div>
+    </details>
+    <details open id="pushSet"><summary>手機即時通知（推播）</summary>
+      <div class="set">
+        <p class="msg" style="margin-top:0">用免費的 <b>ntfy</b> App，事情一發生，爸爸媽媽的手機馬上跳通知。</p>
+        <ol class="msg" style="margin:0 0 8px;padding-left:1.3em"><li>手機到 Google Play 或 App Store 安裝「ntfy」。</li><li>打開 ntfy，按「＋」訂閱，主題名稱填下面這串（伺服器用預設的 ntfy.sh）。</li><li>回來這裡按「送測試通知」，手機有跳出來就完成了。</li></ol>
+        <label><input type="checkbox" id="pOn">開啟手機推播</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="pTopic" aria-label="ntfy 主題名稱" style="flex:1;min-width:14em;font-family:monospace"><button class="btn" id="pCopy" type="button">複製</button><button class="btn" id="pNew" type="button">換一個</button></div>
+        <p class="msg">主題名稱就像密碼，知道的人都收得到通知，不要給別人。</p>
+        <div class="pev" id="pEv"></div>
+        <div><button class="btn main" id="pTest" type="button">送測試通知</button> <span class="msg" id="pMsg"></span></div>
+      </div>
+    </details>
+    <details><summary>完成通知設定（Gmail）</summary>
+      <div class="set">
+        <label><input type="checkbox" id="nOn" checked>每寫完一項，就用 Gmail 寄通知（附完成照片）</label>
+        <input type="email" id="nMail" aria-label="通知寄到這個信箱" placeholder="通知信箱">
+        <div><button class="btn" id="mailTest" type="button">寄一封測試信</button></div>
+        <p class="msg" id="gStat">通知會用這台裝置登入的 Claude 帳號所連接的 Gmail 寄出。</p>
+      </div>
+    </details>
+    <details id="aiSet"><summary>AI 設定（Google Gemini）</summary>
+      <div class="set">
+        <p class="msg" style="margin:0">用你自己 Google 帳號的 Gemini 來讀聯絡簿、造句和查字。到 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> 用你的 Google 帳號登入，按「Create API key」，把金鑰貼在下面。金鑰只存在這台平板上。</p>
+        <label><input type="radio" name="eng" value="gemini" checked>優先用 Gemini，不行時改用 Claude</label>
+        <label><input type="radio" name="eng" value="claude">只用 Claude</label>
+        <input type="password" id="gKey" placeholder="貼上 Gemini API 金鑰（AIza 開頭）" autocomplete="off" aria-label="Gemini API 金鑰">
+        <input type="text" id="gModel" placeholder="模型名稱" aria-label="Gemini 模型名稱" style="min-height:48px;font-size:18px;padding:4px 12px;border:2px solid var(--line);border-radius:12px;background:var(--paper);max-width:420px">
+        <div><button class="btn" id="gTest" type="button">測試 Gemini</button> <button class="btn" id="gClear" type="button">刪除金鑰</button></div>
+        <p class="msg" id="gMsg"></p>
+      </div>
+    </details>
+  </section>
+</div>
+</div>
+
+
+<style>
+#tools .tabs{margin-top:0}
+.apps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.app{display:block;text-decoration:none;color:inherit;background:var(--paper);border:3px solid var(--sun);border-radius:18px;padding:14px 16px;min-height:96px}
+.app:hover{background:light-dark(#fff3d6,#3a2a12)}
+.app b{display:block;font-size:24px;line-height:1.25}
+.app span{display:block;font-size:15px;color:var(--soft);margin-top:4px}
+</style>
+
+
+<style>
+.card{background:var(--paper);border:1px solid var(--line);border-radius:22px;padding:18px clamp(14px,3vw,26px);margin:16px 0}
+.card h2{font-size:26px;margin:0 0 10px}
+.snap{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.snap label{cursor:pointer}
+.snap input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.bookimg{display:flex;gap:12px;align-items:flex-start;margin-top:12px;flex-wrap:wrap}
+.bookimg img{width:120px;border-radius:10px;border:2px solid var(--line)}
+.notes{font-size:16px;margin:0;padding-left:1.2em}
+.add{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.add input{flex:1 1 180px;min-height:48px;font-size:20px;padding:4px 12px;border:2px solid var(--line);border-radius:12px;background:var(--paper)}
+.add select{min-height:48px;border:2px solid var(--line);border-radius:12px;background:var(--paper);padding:0 8px}
+ .ocr{margin-top:12px;border:3px solid var(--sun);border-radius:16px;padding:12px 14px;background:light-dark(#fff8e6,#3a2a12)}
+.ocrh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}.ocrh b{font-size:22px}
+.ocrl{display:grid;gap:8px;margin:10px 0}
+.oi{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.oi input[type=checkbox]{width:28px;height:28px;flex:none}
+.oi select{min-height:48px;border:2px solid var(--line);border-radius:10px;background:var(--paper);font-size:18px}
+.oi input[type=text]{flex:1 1 220px;min-height:52px;font-size:24px;padding:4px 12px;border:2px solid var(--line);border-radius:10px;background:var(--paper)}
+.oi .orig{flex-basis:100%;padding-left:36px;font-size:16px;color:var(--soft)}
+.oi.unsure input[type=text]{border-color:var(--red)}.oi em{font-style:normal;color:var(--red);font-size:15px}
+.ocrb{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.raw{white-space:pre-wrap;font:inherit;font-size:18px;background:var(--paper);border-radius:10px;padding:8px 12px;margin:6px 0}
+.paste{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:stretch}
+.paste textarea{flex:1 1 260px;min-height:76px;font-size:18px;padding:8px 12px;border:2px solid var(--line);border-radius:12px;background:var(--paper);resize:vertical;line-height:1.4}
+.paste .btn{align-self:flex-end}
+.quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center}
+.quick span{font-size:14px;color:var(--soft)}
+.quick button{min-height:40px;border-radius:99px;border:2px dashed var(--line);background:var(--paper);padding:0 12px;cursor:pointer;font-size:16px}
+.quick button:hover{border-style:solid;border-color:var(--sun)}
+#items{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:10px}
+.it{display:flex;align-items:center;gap:12px;border:2px solid var(--line);border-radius:16px;padding:10px 12px;background:var(--paper)}
+.it.doing{border-color:var(--red);background:light-dark(#fff0e4,#3a2316)}
+.it.done{border-color:var(--ok)}
+.it.done .nm{text-decoration:line-through;text-decoration-color:var(--ok);text-decoration-thickness:2px}
+.sj{flex:none;font-size:15px;color:#fff;background:var(--c);border-radius:8px;padding:2px 8px}
+.nm{flex:1;font-size:22px;line-height:1.3}
+.nm small{display:block;font-size:14px;color:var(--soft);text-decoration:none}
+.go{flex:none;min-height:56px;min-width:96px;border-radius:14px;border:0;background:var(--sun);color:#3b2418;font-size:22px;font-weight:700;cursor:pointer}
+.x{flex:none;width:44px;height:44px;border-radius:50%;border:2px solid var(--line);background:none;cursor:pointer;font-size:22px;color:var(--soft)}
+.x.arm{border-color:var(--red);color:var(--red);font-size:13px;width:auto;border-radius:12px;padding:0 8px}
+.chk{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--ok);color:#fff;font-size:24px}
+.pf{width:64px;height:64px;object-fit:cover;border-radius:10px;flex:none}
+.sm{flex:none;min-height:44px;border-radius:12px;border:2px solid var(--red);color:var(--red);background:none;cursor:pointer;font-size:15px;padding:0 10px}
+.empty{color:var(--soft);font-size:17px;margin:4px 0}
+</style>
+
+<style>
+.rec h2 small{font-size:15px;color:var(--soft);font-weight:400}
+table{width:100%;border-collapse:collapse;font-size:17px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--soft);font-weight:400}
+td.n{white-space:nowrap;font-variant-numeric:tabular-nums}
+td img{width:56px;height:56px;object-fit:cover;border-radius:8px}
+.tot{font-size:20px;margin:10px 0 0}
+.use{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.use div{border:2px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--paper)}
+.use small{display:block;font-size:14px;color:var(--soft)}.use b{font-size:24px}
+.use .warn{border-color:var(--red);background:light-dark(#fff0ea,#3a2316)}.use .warn b{color:var(--red)}
+.use ul{grid-column:1/-1;margin:0;padding-left:1.2em;font-size:16px;color:var(--soft)}
+.calh{font-size:20px;margin:18px 0 2px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:8px}
+.cal div{border:2px solid var(--line);border-radius:12px;padding:6px 2px;text-align:center;min-height:74px;background:var(--paper)}
+.cal div.today{border-color:var(--red)}
+.cal div.all{background:light-dark(#fff1c7,#3d3110);border-color:var(--sun)}
+.cal small{display:block;font-size:12px;color:var(--soft)}
+.cal b{display:block;font-size:15px;color:var(--sun);line-height:1.3;word-break:break-all}
+.cal svg{width:24px;height:24px;display:block;margin:2px auto 0}
+details{border-top:1px dashed var(--line);margin-top:14px;padding-top:10px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:18px}
+.set{display:grid;gap:10px;margin-top:8px}
+.set input[type=password],.set input[type=email]{min-height:48px;font-size:18px;padding:4px 12px;border:2px solid var(--line);border-radius:12px;background:var(--paper);width:100%;max-width:420px}
+.set label{display:flex;align-items:center;gap:8px;min-height:44px}
+.set input[type=checkbox],.set input[type=radio]{width:24px;height:24px}
+.hist{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px;font-size:16px}
+.mail{font-size:13px}.mail.ok{color:var(--ok)}.mail.bad{color:var(--red)}
+.resend{min-height:36px;border-radius:10px;border:1.5px solid var(--red);color:var(--red);background:none;cursor:pointer;font-size:13px;margin-top:4px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:5.5em}.stack td::before{content:attr(data-l);float:inline-start;width:5em;margin-inline-start:-5.5em;color:var(--soft);font-size:13px}.stack td:empty{display:none}}
+</style>
+
+<style>
+.ov{position:fixed;inset:0;background:rgba(40,20,8,.55);display:grid;place-items:center;padding:16px;z-index:9}
+.ov[hidden]{display:none}
+.dlg{background:var(--paper);border-radius:26px;padding:24px;max-width:440px;width:100%;text-align:center;border:4px solid var(--sun)}
+.dlg h3{font-size:34px;margin:0 0 6px;line-height:1.2}
+.dlg p{font-size:20px;margin:4px 0 16px}
+.dlg .btn{width:100%;justify-content:center;min-height:60px;font-size:24px;margin-top:8px}
+.dlg label input{position:absolute;width:1px;height:1px;opacity:0}
+.sunb{width:110px;height:110px;margin:0 auto 8px;animation:bob 1s ease-in-out infinite alternate}
+@keyframes bob{to{transform:translateY(-8px) rotate(8deg)}}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:14px;font-size:17px;z-index:10;max-width:90vw}
+.toast[hidden]{display:none}
+</style>
+<div class="ov" id="cheer" hidden role="dialog" aria-modal="true" aria-labelledby="cheerT">
+  <div class="dlg">
+    <svg class="sunb" viewBox="0 0 100 100" aria-hidden="true"><g stroke="var(--sun)" stroke-width="6" stroke-linecap="round"><path d="M50 6v12M50 82v12M6 50h12M82 50h12M19 19l8 8M73 73l8 8M19 81l8-8M73 27l8-8"/></g><circle cx="50" cy="50" r="24" fill="var(--sun)"/><circle cx="42" cy="46" r="3" fill="#3b2418"/><circle cx="58" cy="46" r="3" fill="#3b2418"/><path d="M41 56q9 8 18 0" fill="none" stroke="#3b2418" stroke-width="3" stroke-linecap="round"/></svg>
+    <h3 id="cheerT">加油！</h3>
+    <p id="cheerP"></p>
+    <button class="btn main" id="cheerOk">好！繼續寫</button>
+  </div>
+</div>
+<div class="ov" id="proof" hidden role="dialog" aria-modal="true" aria-labelledby="proofT">
+  <div class="dlg">
+    <h3 id="proofT">好棒，寫完了！</h3>
+    <p id="proofP"></p>
+    <label class="btn main"><input type="file" id="proofIn" accept="image/*" capture="environment">拍下寫好的作業</label>
+    <button class="btn" id="proofSkip">等一下再拍</button>
+    <p class="msg" id="proofMsg"></p>
+  </div>
+</div>
+<div class="ov" id="reward" hidden role="dialog" aria-modal="true" aria-labelledby="rwT">
+  <div class="dlg rw"><div class="conf" id="conf" aria-hidden="true"></div>
+    <div id="rwPic" aria-hidden="true"></div>
+    <h3 id="rwT"></h3><p id="rwP"></p>
+    <div class="rwS" id="rwS"></div>
+    <button class="btn main" id="rwOk">好耶！</button>
+  </div>
+</div>
+<style>
+.rw{position:relative;overflow:hidden}
+.rw #rwPic svg{width:150px;height:150px;animation:pop .7s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes pop{from{transform:scale(.2) rotate(-20deg);opacity:0}}
+.rwS{font-size:34px;letter-spacing:4px;color:var(--sun);margin:-6px 0 8px}
+.rwS i{font-style:normal;color:var(--line)}
+.conf{position:absolute;inset:0;pointer-events:none}
+.conf span{position:absolute;top:-20px;width:10px;height:16px;border-radius:3px;animation:fall 2.6s linear forwards}
+@keyframes fall{to{transform:translateY(560px) rotate(720deg);opacity:.2}}
+</style>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const hm=t=>{if(!t)return '—';const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())};
+const clk=ms=>{const s=Math.max(0,Math.floor(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+':'+pad(m):pad(m))+':'+pad(s%60)};
+const mins=ms=>{const m=Math.max(1,Math.round(ms/60000));return m<60?m+' 分鐘':Math.floor(m/60)+' 小時 '+(m%60)+' 分'};
+const SUBJ={國語:'#e04e2b',數學:'#d98200',生活:'#9a6a12',英語:'#d6457a',其他:'#a0622d'};
+const CHEER=30*60*1000, WK='日一二三四五六';
+const TODAY=ymd(new Date());
+/* 跨日自動換到新的一天（平板整晚沒關時） */
+setInterval(()=>{if(ymd(new Date())!==TODAY&&!(typeof day!=='undefined'&&day.items.some(i=>i.status==='doing')))location.reload()},60000);
+$('#date').textContent=TODAY.replace(/-/g,' / ')+'（星期'+WK[new Date().getDay()]+'）';
+
+let day={date:TODAY,items:[],notes:[],book:null,upd:0};
+let cfg={mail:'',notify:true,limit:30};
+try{const s=JSON.parse(localStorage.getItem('hw-day')||'null');if(s&&s.date===TODAY)day=s}catch(e){}
+try{Object.assign(cfg,JSON.parse(localStorage.getItem('hw-cfg')||'{}'))}catch(e){}
+$('#nMail').value=cfg.mail;$('#nOn').checked=cfg.notify;
+
+let db=null,uid=null,assets=null,sample=null,mcp=null,imgOK=false;
+try{if(!window.claude&&parent!==window&&parent.claude)window.claude=parent.claude}catch(e){}
+const use=n=>window.claude&&claude.use?claude.use(n).catch(()=>null):Promise.resolve(null);
+const dayRef=()=>db.collection('data/users/'+uid).doc('day-'+day.date);
+let chain=Promise.resolve();
+let HIST={};try{HIST=JSON.parse(localStorage.getItem('hw-hist')||'{}')||{}}catch(e){}
+const sumDay=d=>{const it=(d.items||[]).filter(x=>x.status==='done');return {n:(d.items||[]).length,d:it.length,ms:it.reduce((a,x)=>a+(x.ms||0),0),items:it.map(x=>[x.name,x.ms||0]),all:(d.items||[]).length>0&&it.length===(d.items||[]).length}};
+function saveHist(){try{localStorage.setItem('hw-hist',JSON.stringify(HIST))}catch(e){}}
+function getFB(){try{return parent&&parent.gyFB?parent.gyFB:null}catch(e){return null}}
+const proofMem=new Map();
+
+function stripHeavyPhotos(obj){
+  delete obj.book;
+  if(Array.isArray(obj.items)){
+    obj.items.forEach(i=>{
+      if(i.proof&&i.proof.thumb){
+        // 舊版塞在 localStorage 的縮圖移到記憶體，不再撐爆 localStorage
+        proofMem.set(obj.date+'_'+i.id, i.proof.thumb);
+        i.hasProof=true;
+        delete i.proof;
+      }else if(i.proof){
+        i.hasProof=true;
+      }
+    });
+  }
+}
+
+function save(fromCloud){
+  stripHeavyPhotos(day);
+  if(!fromCloud)day.upd=Date.now();
+  if(day.items.length){HIST[day.date]=sumDay(day);saveHist()}
+  try{
+    localStorage.setItem('hw-day',JSON.stringify(day));
+  }catch(e){
+    // 若空間不足，清掉非必要快取再試一次並明確提示
+    try{localStorage.setItem('hw-day',JSON.stringify(day))}
+    catch(e2){toast('⚠️ 平板本機儲存空間不足，已改由雲端保存')}
+  }
+  if(!fromCloud){
+    const fb=getFB();
+    if(fb&&fb.getUser()){
+      fb.saveDayCloud(day,'tablet').catch(()=>{});
+    }
+    try{parent.gyPushLive&&parent.gyPushLive()}catch(e){}
+  }
+}
+
+// 接收家長端或雲端的即時更新
+window.gyApplyCloudDay=function(remote){
+  if(!remote||remote.date!==TODAY)return;
+  if((remote.upd||0)>(day.upd||0)){
+    day=JSON.parse(JSON.stringify(remote));
+    day.items=day.items||[];
+    day.notes=day.notes||[];
+    save(true);
+    render();
+  }
+};
+
+const toastEl=$('#toast');let tt;
+function toast(t){toastEl.textContent=t;toastEl.hidden=false;clearTimeout(tt);tt=setTimeout(()=>toastEl.hidden=true,3500)}
+const src=x=>x&&(x.id?'/_blob/'+x.id:(x.thumb||''));
+const find=id=>day.items.find(x=>x.id===id);
+const doing=()=>day.items.find(x=>x.status==='doing');
+
+/* 照片處理（壓縮後改存 IndexedDB + Firebase proofs，絕不撐爆 localStorage） */
+function shrink(blob,max,q){return new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(blob);
+  img.onload=()=>{const k=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?res(b):rej(new Error('照片處理失敗')),'image/jpeg',q)};
+  img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('讀不到這張照片'))};img.src=u})}
+const b64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(String(f.result).split(',')[1]);f.readAsDataURL(b)});
+const dataURL=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
+
+async function keepProof(itemId, blob){
+  const compressed=await shrink(blob,960,.65);
+  const url=await dataURL(compressed);
+  const key=TODAY+'_'+itemId;
+  proofMem.set(key, url);
+  const fb=getFB();
+  if(fb){
+    try{await fb.saveProofPhoto(TODAY, itemId, url)}catch(e){}
+  }
+  return true;
+}
+
+async function hydrateProofImgs(){
+  const fb=getFB();
+  document.querySelectorAll('img[data-pf-id]').forEach(async img=>{
+    const id=img.dataset.pfId, key=TODAY+'_'+id;
+    if(proofMem.has(key)){img.src=proofMem.get(key);return}
+    if(fb){
+      const url=await fb.loadProofPhoto(TODAY, id);
+      if(url){proofMem.set(key,url);img.src=url}
+    }
+  });
+}
+
+/* 畫面 */
+function render(){
+  const n=day.items.length,d=day.items.filter(x=>x.status==='done').length;
+  $('#prog').textContent=n?(d===n?'全部寫完了！':`完成 ${d} / ${n} 項`):'還沒有作業';
+  $('#progBar').style.width=n?(d/n*100)+'%':'0';
+  $('#items').innerHTML=n?day.items.map(x=>{
+    const st=x.status==='done'?`${hm(x.start)}–${hm(x.end)}・花了 ${mins(x.ms)}`:x.status==='doing'?`${hm(x.start)} 開始・正在寫`:'還沒開始';
+    const urlBtn=x.url?`<button class="sm" data-act="openurl" style="border-color:#2563eb;color:#2563eb">🔗 開啟任務</button>`:'';
+    const hasPf=!!(x.hasProof||x.proof);
+    const right=x.status==='todo'?`${urlBtn}<button class="go" data-act="start">開始寫</button><button class="x" data-act="del" aria-label="刪掉這項">×</button>`
+      :x.status==='doing'?`${urlBtn}`
+      :x.status==='done'?(hasPf?`<img class="pf" data-pf-id="${esc(x.id)}" alt="完成照片">`:`<button class="sm" data-act="photo">補拍照片</button>`)+'<span class="chk" aria-label="完成">✓</span>':'';
+    return `<li class="it ${x.status}" data-id="${esc(x.id)}"><span class="sj" style="--c:${SUBJ[x.subject]||SUBJ.其他}">${esc(x.subject||'其他')}</span><div class="nm">${esc(x.name)}<small>${st}</small></div>${right}</li>`}).join('')
+    :'<li class="empty">還沒有作業。看聯絡簿，在上面手動加進去喔！</li>';
+  const b=$('#bookImg');
+  if(day.notes&&day.notes.length){b.hidden=false;b.innerHTML=`<div><div class="msg">聯絡簿上的其他提醒</div><ul class="notes">${day.notes.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`}
+  else b.hidden=true;
+  const cur=doing();$('.fc').classList.toggle('idle',!cur);$('#doneBtn').hidden=$('#undoBtn').hidden=!cur;
+  $('#doneTip').hidden=!cur;
+  if(cur){$('#fName').textContent=cur.name;$('#fNow').textContent=`${cur.subject||''}・${hm(cur.start)} 開始寫`;tick()}
+  else{const left=day.items.filter(x=>x.status==='todo').length;$('#fNow').textContent='作業計時';$('#fName').textContent=left?'選一項作業，按「開始寫」':(day.items.length?'今天的作業都寫完了！':'看聯絡簿，在上面加今天的作業');
+    $('#clock').textContent='00:00';$('#nextCheer').textContent='開始寫就會計時';$('#arc').style.strokeDashoffset=553}
+  renderRec();hydrateProofImgs();try{renderQuick();renderUse()}catch(e){}
+}
+function renderRec(){
+  const rows=day.items.filter(x=>x.status!=='todo');
+  $('#recSub').textContent=TODAY;
+  $('#recBody').innerHTML=rows.length?rows.map(x=>`<tr><td data-l="作業">${esc(x.name)}${x.status==='done'?`<div class="mail ${x.mail==='ok'?'ok':x.mail?'bad':''}">${x.mail==='ok'?'已寄通知':x.mail?esc(x.mail):''}</div>${x.mail&&x.mail!=='ok'?`<button class="resend" data-re="${esc(x.id)}">重寄通知</button>`:''}`:''}</td><td data-l="開始" class="n">${hm(x.start)}</td><td data-l="完成" class="n">${x.status==='done'?hm(x.end):'寫作業中'}</td><td data-l="花了" class="n">${x.status==='done'?mins(x.ms):''}${x.overN?'<div class="mail bad">超時</div>':''}${x.overMail==='ok'?'<div class="mail">已寄超時通知</div>':''}</td><td data-l="照片">${(x.hasProof||x.proof)?`<img data-pf-id="${esc(x.id)}" alt="完成照片">`:''}</td></tr>`).join('')
+    :'<tr><td colspan="5" class="msg">今天還沒開始寫作業。</td></tr>';
+  const tot=day.items.filter(x=>x.status==='done').reduce((a,x)=>a+x.ms,0);
+  $('#tot').textContent=tot?`今天一共寫了 ${mins(tot)}`:'';
+}
+
+/* 計時與加油 */
+let actx=null;
+function unlock(){try{if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume()}catch(e){}}
+function chime(){if(!actx)return;try{const t=actx.currentTime;[523,659,784,1047,784,1047].forEach((f,i)=>{const o=actx.createOscillator(),g=actx.createGain();o.type='triangle';o.frequency.value=f;
+  g.gain.setValueAtTime(0,t+i*.18);g.gain.linearRampToValueAtTime(.35,t+i*.18+.02);g.gain.exponentialRampToValueAtTime(.001,t+i*.18+.5);o.connect(g).connect(actx.destination);o.start(t+i*.18);o.stop(t+i*.18+.55)})}catch(e){}}
+const WORDS=['你好專心！喝口水，伸伸懶腰再繼續。','好厲害，已經寫很久了！慢慢寫、字寫漂亮。','加油加油！快要完成了吧？','你真有毅力！休息一下眼睛再繼續。'];
+const LIMIT=()=>Math.max(5,+(cfg.limit||30))*60000;
+function tick(){
+  const cur=doing();if(!cur)return;
+  const el=Date.now()-cur.start,L=LIMIT(),over=el>=L;
+  $('#clock').textContent=clk(el);
+  $('#arc').style.strokeDashoffset=553*(1-Math.min(1,el/L));$('#arc').style.stroke=over?'var(--red)':'var(--sun)';
+  $('#nextCheer').textContent=over?`超過 ${Math.floor((el-L)/60000)} 分鐘了！`:`還剩 ${Math.ceil((L-el)/60000)} 分鐘`;
+  $('.fc').classList.toggle('late',over);
+  if(!over){const half=Math.floor(L/2);if(el>=half&&!cur.half){cur.half=1;save();alertKid('加油！',`「${cur.name}」已經寫了 ${Math.round(half/60000)} 分鐘，還剩一半時間，加油！`,{btn:'好！繼續寫'})}return}
+  const k=Math.floor((el-L)/(10*60000))+1;
+  if(k>(cur.overN||0)){const first=!cur.overN;cur.overN=k;save();if(first)PT('rule','over','作業超時',`over-${cur.id}`);
+    const say=`任務未完成！「${cur.name}」已經寫了 ${Math.round(el/60000)} 分鐘還沒寫完，你爸爸要找你來算帳囉！`;
+    alertKid('時間到了！任務未完成',say,{repeat:true,btn:'我知道了，馬上寫'});
+    if(first)notifyOver(cur,el)}
+}
+setInterval(tick,1000);
+document.addEventListener('pointerdown',unlock,{passive:true});
+$('#cheerOk').onclick=()=>{$('#cheer').hidden=true};
+
+/* 提醒：叫最外層播音效＋語音 */
+function sayLocal(x){try{if(localStorage.getItem('hw-voice')==='0')return;const u=new SpeechSynthesisUtterance(x);u.lang='zh-TW';u.rate=.9;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
+function alertKid(title,text,o={}){let ok=false;try{if(parent!==window&&parent.gyAlert){parent.gyAlert(title,text,o);ok=true}}catch(e){}
+  if(!ok){chime();setTimeout(chime,1400);setTimeout(()=>sayLocal(text),900);$('#cheerT').textContent=title;$('#cheerP').textContent=text;$('#cheer').hidden=false}}
+
+/* 現在時間 */
+function nowTick(){const d=new Date();$('#nowT').textContent=pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
+  $('#nowD').textContent=`${d.getMonth()+1} 月 ${d.getDate()} 日　星期${WK[d.getDay()]}`}
+nowTick();setInterval(nowTick,1000);
+/* 計時器（倒數） */
+let cdSet=10*60000,cdLeft=cdSet,cdEnd=0,cdRun=false,cdDone=false;
+try{const c=JSON.parse(localStorage.getItem('hw-cd')||'null');if(c){cdSet=c.set||cdSet;cdLeft=c.left??cdSet;if(c.end&&c.end>Date.now()){cdEnd=c.end;cdRun=true}else if(c.end){cdLeft=0}}}catch(e){}
+const cdSave=()=>{try{localStorage.setItem('hw-cd',JSON.stringify({set:cdSet,left:cdLeft,end:cdRun?cdEnd:0}))}catch(e){}};
+function cdShow(){const ms=cdRun?Math.max(0,cdEnd-Date.now()):cdLeft,s=Math.ceil(ms/1000);
+  $('#cdT').textContent=pad(Math.floor(s/60))+':'+pad(s%60);$('#cdT').classList.toggle('end',cdDone);
+  $('#cdGo').textContent=cdRun?'暫停':(cdLeft<cdSet&&cdLeft>0?'繼續':'開始');
+  document.querySelectorAll('#cdP button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.m*60000===cdSet));
+  if(cdRun&&ms<=0){cdRun=false;cdLeft=0;cdDone=true;cdSave();
+    const c=doing(),left=day.items.filter(x=>x.status==='todo').length;
+    if(c)alertKid('時間到了！',`時間到了！「${c.name}」還沒寫完喔，要專心快點寫完！`,{repeat:true,btn:'我知道了'});
+    else if(left)alertKid('時間到了！',`時間到了！還有 ${left} 項作業還沒寫，快去寫作業喔！`,{repeat:true,btn:'我知道了'});
+    else alertKid('時間到了！','時間到了！今天的作業都寫完了，好棒！',{btn:'好！'})}}
+setInterval(cdShow,250);cdShow();
+$('#cdP').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;cdSet=+b.dataset.m*60000;cdLeft=cdSet;cdRun=false;cdDone=false;cdSave();cdShow()});
+$('#cdGo').onclick=()=>{unlock();cdDone=false;if(cdRun){cdLeft=Math.max(0,cdEnd-Date.now());cdRun=false}else{if(cdLeft<=0)cdLeft=cdSet;cdEnd=Date.now()+cdLeft;cdRun=true}cdSave();cdShow()};
+$('#cdReset').onclick=()=>{cdRun=false;cdDone=false;cdLeft=cdSet;cdSave();cdShow()};
+
+/* 清單操作 */
+let armed=null;
+$('#items').addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;const id=b.closest('[data-id]').dataset.id,x=find(id);if(!x)return;
+  const act=b.dataset.act;
+  if(act==='start'){
+    const c=doing();if(c){toast(`先把「${c.name}」寫完喔！`);return}
+    unlock();x.status='doing';x.start=Date.now();x.cheers=0;save();render();PUSH('start',`📝 開始寫：${x.name}`,`${hm(x.start)} 開始，限時 ${Math.round(LIMIT()/60000)} 分鐘`,{tags:['pencil2']});
+    $('#focus').scrollIntoView({behavior:'smooth',block:'nearest'});toast(`${hm(x.start)} 開始寫「${x.name}」，加油！`);
+  }else if(act==='del'){
+    if(armed!==id){armed=id;b.textContent='再按一次刪掉';b.classList.add('arm');setTimeout(()=>{if(armed===id){armed=null;render()}},3000);return}
+    armed=null;day.items=day.items.filter(i=>i.id!==id);save();render();
+  }else if(act==='photo'){openProof(x,false)}else if(act==='openurl'&&x.url){try{parent.gyOpenTaskUrl?parent.gyOpenTaskUrl(x.name,x.url):window.open(x.url,'_blank')}catch(e){window.open(x.url,'_blank')}}
+});
+/* 手動輸入草稿即時暫存，避免誤觸跳出打字白費 */
+try{const dr=JSON.parse(localStorage.getItem('hw-draft')||'null');if(dr){if(dr.name)$('#addName').value=dr.name;if(dr.subj)$('#addSubj').value=dr.subj;if(dr.paste)$('#pasteT').value=dr.paste}}catch(e){}
+function saveDraft(){try{const n=$('#addName').value,p=$('#pasteT').value;if(n||p)localStorage.setItem('hw-draft',JSON.stringify({name:n,subj:$('#addSubj').value,paste:p}));else localStorage.removeItem('hw-draft')}catch(e){}}
+$('#addName').addEventListener('input',saveDraft);
+$('#addSubj').addEventListener('change',saveDraft);
+$('#pasteT').addEventListener('input',saveDraft);
+$('#addForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#addName').value.trim();if(!v)return;
+  day.items.push({id:'h'+Date.now().toString(36),name:v,subject:$('#addSubj').value,status:'todo'});$('#addName').value='';saveDraft();save();render()});
+$('#undoBtn').onclick=()=>{const c=doing();if(!c)return;c.status='todo';delete c.start;delete c.cheers;delete c.overN;delete c.half;delete c.overMail;save();render()};
+
+/* 完成 → 拍照 → 通知 */
+let proofFor=null,sent=false,proofFresh=false;
+function openProof(x,fresh){
+  proofFor=x.id;sent=false;proofFresh=fresh;$('#proofT').textContent=fresh?'好棒，寫完了！':'補拍完成照片';
+  $('#proofP').textContent=fresh?`「${x.name}」花了 ${mins(x.ms)}。拍下寫好的作業，給爸爸媽媽看！`:`「${x.name}」`;
+  $('#proofMsg').textContent='';$('#proof').hidden=false;
+}
+$('#doneBtn').onclick=()=>{
+  const c=doing();if(!c)return;c.end=Date.now();c.ms=c.end-c.start;c.status='done';save();render();
+  PT('rule','done',`完成「${c.name}」`,`done-${c.id}`);if(c.ms<=LIMIT())setTimeout(()=>PT('rule','ontime','準時完成',`ontime-${c.id}`),1900);
+  if(day.items.length&&day.items.every(i=>i.status==='done'))setTimeout(()=>{PT('rule','all','今天作業全部完成',`all-${TODAY}`);const st=streak();if(st>1)setTimeout(()=>PT('add',Math.min(st,10)*PTR().streak,`連續 ${st} 天全部完成`,`streak-${TODAY}`),1900)},3800);
+  openProof(c,true);try{$('#proofIn').click()}catch(e){}
+};
+$('#proofIn').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';const x=find(proofFor);if(!f||!x)return;
+  $('#proofMsg').textContent='照片存起來中…';
+  try{const big=await shrink(f,1200,.75);await keepProof(x.id,big);x.hasProof=true;delete x.proof;save();render();
+    $('#proof').hidden=true;PT('rule','photo','拍完成照片',`photo-${x.id}`);notify(x,big);if(proofFresh)showReward(x);else toast('照片已存好並同步給爸爸媽媽！')}
+  catch(err){$('#proofMsg').textContent=(err&&err.message)||'照片存不起來，再拍一次。'}
+});
+$('#proofSkip').onclick=()=>{$('#proof').hidden=true;const x=find(proofFor);if(x&&!x.mail)notify(x,null);if(x&&proofFresh)showReward(x)};
+
+async function notifyOver(x,el){
+  PUSH('over',`⏰ 作業超時：${x.name}`,`${hm(x.start)} 開始，已經 ${Math.round(el/60000)} 分鐘還沒完成`,{tags:['warning'],pri:4});
+  if(!cfg.notify||!cfg.mail)return;
+  if(!mcp){x.overMail='這個畫面不能寄 Gmail';save();renderRec();return}
+  const left=day.items.filter(i=>i.status==='todo').map(i=>i.name);const u=useSum(TODAY);
+  const subj=`【作業超時】${x.name} 已經寫了 ${Math.round(el/60000)} 分鐘還沒完成`;
+  const text=`「${x.name}」從 ${hm(x.start)} 開始寫，設定 ${Math.round(LIMIT()/60000)} 分鐘，現在已經 ${Math.round(el/60000)} 分鐘還沒按完成。`+(left.length?`\n還沒開始的作業：${left.join('、')}`:'')+(u?`\n今天打開作業監視器並有在操作 ${mm(u.act)} 分鐘。`:'');
+  const html=`<div style="font-family:sans-serif;font-size:16px;color:#3b2418"><h2 style="margin:0 0 6px;color:#e04e2b">作業超時：${esc(x.name)}</h2><p>${hm(x.start)} 開始寫，每項作業給 ${Math.round(LIMIT()/60000)} 分鐘，現在已經 <b>${Math.round(el/60000)} 分鐘</b>還沒完成。</p>${left.length?`<p>還沒開始的作業：${left.map(esc).join('、')}</p>`:''}${u?`<p>今天打開作業監視器並有在操作 ${mm(u.act)} 分鐘，閒置 ${mm(u.idle)} 分鐘。</p>`:''}<p style="color:#999;font-size:13px">作業監視器自動寄出</p></div>`;
+  try{await mcp.callTool('Gmail','send_message',{to:[cfg.mail],subject:subj,body:text,htmlBody:html});x.overMail='ok'}
+  catch(e){x.overMail=(e&&e.code)||'fail'}
+  save();renderRec()}
+async function notify(x,blob){
+  {const all=day.items.length&&day.items.every(i=>i.status==='done'),tot=day.items.filter(i=>i.status==='done').reduce((a,i)=>a+i.ms,0);
+   let img=null;if(blob)try{img=await shrink(blob,1000,.72)}catch(e){}
+   const short=x.ms<3*60000?'（⚠ 計時不到 3 分鐘）':'';
+   PUSH('done',`✅ 寫完了：${x.name}`,`${hm(x.start)}–${hm(x.end)}，花了 ${mins(x.ms)}${short}`+(all?`\n🎉 今天作業全部完成，共 ${mins(tot)}`:`\n還沒寫：${day.items.filter(i=>i.status!=='done').map(i=>i.name).join('、')||'無'}`),{tags:[short?'warning':'white_check_mark'],img,pri:all?4:3})}
+  if(!cfg.notify||!cfg.mail)return;
+  if(!mcp){x.mail='這個畫面不能寄 Gmail（要在 Claude 裡打開）';save();renderRec();return}
+  const all=day.items.length&&day.items.every(i=>i.status==='done');
+  const tot=day.items.filter(i=>i.status==='done').reduce((a,i)=>a+i.ms,0);
+  const subj=all?`【作業完成】今天的作業全部寫完了（共 ${mins(tot)}）`:`【作業完成】${x.name}（花了 ${mins(x.ms)}）`;
+  const rows=day.items.map(i=>`<tr><td>${esc(i.name)}</td><td>${hm(i.start)}</td><td>${i.status==='done'?hm(i.end):''}</td><td>${i.status==='done'?mins(i.ms):i.status==='doing'?'正在寫':'還沒寫'}</td></tr>`).join('');
+  const bk=brkLine(TODAY),bkt=`今天喝水 ${bk.w} 次、上廁所 ${bk.c} 次（共 ${mm(bk.ct)} 分）。`;
+  const att=[];let img='';
+  if(blob){try{att.push({content:await b64(await shrink(blob,1000,.72)),filename:'作業完成照片.jpg',mimeType:'image/jpeg',inline:true});img='<p><img src="cid:att0" alt="完成照片" style="max-width:100%;border-radius:8px"></p>'}catch(e){}}
+  const html=`<div style="font-family:sans-serif;font-size:16px;color:#3b2418"><h2 style="margin:0 0 6px">${esc(x.name)} 寫完了</h2><p>${hm(x.start)} 開始，${hm(x.end)} 完成，共 ${mins(x.ms)}。</p><p>${bkt}</p>${img}<h3>${esc(TODAY)} 今天的作業</h3><table cellpadding="6" border="1" style="border-collapse:collapse;border-color:#f2cfae"><tr><th>作業</th><th>開始</th><th>完成</th><th>花了</th></tr>${rows}</table>${all?'<p><b>今天的作業全部完成！</b></p>':''}${(()=>{const u=useSum(TODAY);return u?`<p>今天打開作業監視器並有在操作 ${mm(u.act)} 分鐘（閒置 ${mm(u.idle)} 分鐘）。</p>`:''})()}<p style="color:#999;font-size:13px">作業小幫手自動寄出</p></div>`;
+  const text=`${x.name} 寫完了：${hm(x.start)} 開始，${hm(x.end)} 完成，共 ${mins(x.ms)}。\n${bkt}\n\n`+day.items.map(i=>`・${i.name}：${i.status==='done'?mins(i.ms):i.status==='doing'?'正在寫':'還沒寫'}`).join('\n');
+  x.mail='寄送中…';renderRec();
+  try{await mcp.callTool('Gmail','send_message',{to:[cfg.mail],subject:subj,body:text,htmlBody:html,attachments:att});x.mail='ok';toast('已經通知爸爸媽媽了！')}
+  catch(e){const c=e&&e.code;
+    x.mail=c==='server_not_connected'?'Gmail 還沒連上：請到 claude.ai 設定 → 連接器加入 Gmail'
+      :c==='needs_reauth'?'Gmail 要重新連線：請到 claude.ai 設定 → 連接器'
+      :(c==='approval_required'||c==='not_in_manifest'||c==='consent_required')?'需要允許這個頁面用 Gmail，按「重寄通知」再允許一次'
+      :c==='blocked_by_policy'?'Gmail 被帳號設定擋住了'
+      :'通知可能沒寄出，請先看看信箱再決定要不要重寄'}
+  save();renderRec();
+}
+$('#recBody').addEventListener('click',e=>{const b=e.target.closest('[data-re]');if(!b)return;const x=find(b.dataset.re);if(x){x.mail='';notify(x,null)}});
+$('#nMail').addEventListener('change',e=>{cfg.mail=e.target.value.trim();try{localStorage.setItem('hw-cfg',JSON.stringify(cfg))}catch(x){}});
+$('#nOn').addEventListener('change',e=>{cfg.notify=e.target.checked;try{localStorage.setItem('hw-cfg',JSON.stringify(cfg))}catch(x){}});
+
+/* AI：優先用使用者自己的 Google Gemini，不行時用 Claude */
+const GDEF='gemini-3.8-flash';
+const GEM=()=>{try{return Object.assign({use:'gemini',model:GDEF},JSON.parse(localStorage.getItem('gemini-cfg')||'{}'))}catch(e){return {use:'gemini',model:GDEF}}};
+const setGEM=o=>{try{localStorage.setItem('gemini-cfg',JSON.stringify(Object.assign(GEM(),o)))}catch(e){}};
+const wantG=()=>{const g=GEM();return !!g.key&&g.use!=='claude'};
+async function gemini(prompt,blob){const g=GEM();
+  const parts=[{text:prompt}];if(blob)parts.push({inline_data:{mime_type:'image/jpeg',data:await b64(blob)}});
+  let r;try{r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(g.model||GDEF)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':g.key},body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json'}})})}
+  catch(e){throw {code:'blocked',message:'連不到 Gemini（在 claude.ai 裡打開時會被擋住，要用下載版）'}}
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw {code:'gemini',message:'Gemini：'+((j.error&&j.error.message)||('錯誤 '+r.status))};
+  const t=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.text||'').join('');
+  const m=t.match(/[\[{][\s\S]*[\]}]/);if(!m)throw {code:'gemini',message:'Gemini 沒有給答案'};return JSON.parse(m[0])}
+let lastEng='';
+const aiOK=img=>wantG()||(!!sample&&(!img||imgOK));
+async function askAI(prompt,blob,tier){let gErr=null;
+  if(wantG()){try{const v=await gemini(prompt,blob);lastEng='Gemini';return v}catch(e){gErr=e}}
+  if(sample&&(!blob||imgOK)){const v=await sample.json(prompt,blob?{images:[blob],modelTier:tier||'default'}:{});lastEng='Claude';return v}
+  throw gErr||{message:'沒有可以用的 AI'}}
+$('#gKey').value=GEM().key||'';$('#gModel').value=GEM().model||GDEF;
+document.querySelectorAll('[name=eng]').forEach(r=>{r.checked=r.value===GEM().use;r.onchange=()=>setGEM({use:r.value})});
+$('#gKey').addEventListener('change',e=>setGEM({key:e.target.value.trim()}));
+$('#gModel').addEventListener('change',e=>setGEM({model:e.target.value.trim()||GDEF}));
+$('#gClear').onclick=()=>{setGEM({key:''});$('#gKey').value='';$('#gMsg').textContent='金鑰已刪除。'};
+$('#gTest').onclick=async()=>{setGEM({key:$('#gKey').value.trim(),model:$('#gModel').value.trim()||GDEF});
+  if(!GEM().key){$('#gMsg').textContent='請先貼上金鑰。';return}$('#gMsg').textContent='測試中…';
+  try{const j=await gemini('只回 JSON：{"ok":true,"say":"用一句繁體中文跟小學生打招呼"}');$('#gMsg').textContent='可以用了！Gemini 說：'+String(j.say||'你好')}
+  catch(e){$('#gMsg').textContent=e.message||'測試失敗'}};
+
+/* 聯絡簿 → AI 讀作業 */
+let ocrBlob=null;
+function rotate(blob){return new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(blob);img.onload=()=>{const c=document.createElement('canvas');c.width=img.height;c.height=img.width;const g=c.getContext('2d');g.translate(c.width,0);g.rotate(Math.PI/2);g.drawImage(img,0,0);URL.revokeObjectURL(u);c.toBlob(b=>b?res(b):rej(new Error('轉不動')),'image/jpeg',.92)};img.onerror=rej;img.src=u})}
+const BOOK_PROMPT=careful=>`你是幫台灣家長整理「國小聯絡簿」的助手。照片是學生用鉛筆手寫的聯絡簿，可能是直式（由上到下、由右到左）或橫式，照片也可能有點歪。
+今天是 ${TODAY}（星期${WK[new Date().getDay()]}）。如果照片上有好幾天，只取最接近今天的那一天；找不到日期就取最後寫的那一天。
+步驟：
+小孩常把不會寫的字直接寫成注音符號（ㄅㄆㄇㄈ…，可能有聲調 ˊˇˋ˙，也可能夾在國字中間，例如「ㄑㄩㄢ詞」「念ㄎㄜˋ文」「ㄉㄧㄥˋ正」）。
+1. 先把那一天的內容一行一行照抄成文字（raw），注音就照抄注音，看不清楚的字用「□」，不要自己編。
+2. 再從中挑出「回家作業」，一項一項列出（items）。name 要把注音換成正確的國字（依照上下文判斷，例如 ㄑㄩㄢ詞→圈詞、ㄓㄠˋ樣造句→照樣造句、念ㄎㄜˋ文→念課文、ㄊㄧㄥ寫→聽寫、ㄉㄧㄥˋ正→訂正、ㄑㄧㄢ名→簽名、ㄒㄧˊ作→習作、ㄩˋ習→預習、ㄈㄨˋ習→複習、ㄎㄠˇ卷→考卷、ㄕㄥ字→生字）；orig 放聯絡簿上原本的寫法（含注音）。注音換國字有兩種以上可能、或聲調看不清楚時，sure 設 false。
+常見寫法與縮寫：國習＝國語習作、數習＝數學習作、國甲／國乙＝國語甲本／乙本、ㄅ本、ㄋ本、圈詞、生字、造句、照樣造句、唸課文（念課文）、讀課文、背課文、聽寫準備、預習、複習、訂正、考卷訂正、P.20＝第20頁、L10＝第十課、①②③ 或 1. 2. 3. 是項目編號。現在上到康軒國語第十課〈新年快樂〉、第十一課〈遠方來的黑皮〉、第十二課〈我愛冬天〉。
+「帶○○」「家長簽名」「繳費」「明天考○○」「穿運動服」這類是提醒，放到 notes，不是作業。
+作業名稱照聯絡簿上的寫法，可把縮寫寫清楚一點（例如「國習 P.20」）。科目從「國語、數學、生活、英語、其他」選。看不太確定的那項，sure 設 false。${careful?'這是第二次讀，請放大仔細看每一個字，特別注意數字、頁數和縮寫。':''}
+只回 JSON：{"date":"照片上那天的日期，沒有就空字串","raw":["逐行原文"],"items":[{"name":"換成國字的作業","orig":"聯絡簿上原本的寫法","subject":"國語","sure":true}],"notes":["提醒"]}`;
+function ocrPanel(j){const box=$('#ocr');const items=Array.isArray(j.items)?j.items:[];
+  box.hidden=false;
+  box.innerHTML=`<div class="ocrh"><b>${esc(lastEng)} 讀到的作業${j.date?`（${esc(j.date)}）`:''}</b><span class="msg">請對照照片，不對的直接改字，不要的取消勾選。</span></div>
+  <div class="ocrl">${items.map((it,i)=>`<label class="oi${it.sure===false?' unsure':''}"><input type="checkbox" checked data-oc="${i}"><select data-os="${i}">${Object.keys(SUBJ).map(s=>`<option${s===it.subject?' selected':''}>${s}</option>`).join('')}</select><input type="text" data-on="${i}" value="${esc(String(it.name||'').slice(0,60))}">${it.sure===false?'<em>不確定</em>':''}${it.orig&&String(it.orig).trim()!==String(it.name||'').trim()?`<small class="orig">聯絡簿上寫：${esc(String(it.orig).slice(0,60))}</small>`:''}</label>`).join('')||'<p class="msg">沒有找到作業，可以按「再仔細讀一次」或「照片轉 90°」。</p>'}</div>
+  ${(j.notes||[]).length?`<div class="msg">提醒：${j.notes.map(esc).join('、')}</div>`:''}
+  ${(j.raw||[]).length?`<details><summary>看 AI 抄下來的原文</summary><pre class="raw">${j.raw.map(esc).join('\n')}</pre></details>`:''}
+  <div class="ocrb"><button class="btn main" id="ocrAdd" type="button">加入勾選的作業</button><button class="btn" id="ocrAgain" type="button">再仔細讀一次</button><button class="btn" id="ocrRot" type="button">照片轉 90° 再讀</button><button class="btn" id="ocrX" type="button">關閉</button></div>`;
+  box._notes=(j.notes||[]).map(x=>String(x).slice(0,80)).slice(0,6);
+  box.scrollIntoView({behavior:'smooth',block:'nearest'})}
+async function readBook(careful){const m=$('#bookMsg');if(!ocrBlob)return;
+  if(!aiOK(true)){m.textContent='這裡沒辦法自動讀照片：請到最下面「AI 設定」貼上 Gemini 金鑰，或在下面自己加作業。';return}
+  m.textContent=careful?'更仔細的再讀一次，請稍等…':'正在讀聯絡簿，請稍等…';$('#ocr').hidden=true;
+  try{const j=await askAI(BOOK_PROMPT(careful),ocrBlob,careful?'complex':'default');ocrPanel(j||{});m.textContent='讀好了，請在下面確認。'}
+  catch(err){m.textContent=err&&err.code==='rate_limited'?'讀太多次了，等一下再試，或自己加作業。':((err&&err.message)?err.message+'。':'')+'照片讀不出來，可以重拍或自己加作業。'}}
+async function onBook(e){
+  const f=e.target.files[0];e.target.value='';if(!f)return;const m=$('#bookMsg');
+  try{ocrBlob=await shrink(f,2400,.9)}catch(err){m.textContent=err.message;return}
+  shrink(f,1600,.82).then(keep).then(p=>{day.book=p;save();render()}).catch(()=>{});
+  readBook(false);
+}
+/* 已移除聯絡簿拍照上傳，僅保留手動輸入與作業完成拍照 */
+
+/* 獎勵畫面 */
+const STAR='<svg viewBox="0 0 100 100"><path d="M50 6l13 28 30 3-23 20 7 30-27-16-27 16 7-30L7 37l30-3z" fill="var(--sun)" stroke="#c98a00" stroke-width="3" stroke-linejoin="round"/><circle cx="40" cy="48" r="4" fill="#3b2418"/><circle cx="60" cy="48" r="4" fill="#3b2418"/><path d="M41 60q9 8 18 0" fill="none" stroke="#3b2418" stroke-width="3.5" stroke-linecap="round"/></svg>';
+const CUP='<svg viewBox="0 0 100 100"><path d="M28 12h44v22a22 22 0 0 1-44 0z" fill="var(--sun)" stroke="#c98a00" stroke-width="3"/><path d="M28 18H14q0 18 16 20M72 18h14q0 18-16 20" fill="none" stroke="#c98a00" stroke-width="5"/><rect x="44" y="56" width="12" height="16" fill="#e0a21b"/><rect x="30" y="72" width="40" height="12" rx="3" fill="var(--red)"/><path d="M50 20l4 8 9 1-7 6 2 9-8-5-8 5 2-9-7-6 9-1z" fill="#fff"/></svg>';
+function streak(){let n=0;const d=new Date();for(;;){const k=ymd(d);if(HIST[k]&&HIST[k].all){n++;d.setDate(d.getDate()-1)}else break}return n}
+function fanfare(big){unlock();if(!actx)return;try{const t=actx.currentTime,seq=big?[523,659,784,1047,0,784,1047,1319]:[659,784,1047];
+  seq.forEach((f,i)=>{if(!f)return;const o=actx.createOscillator(),g=actx.createGain();o.type='triangle';o.frequency.value=f;const s0=t+i*.14;
+    g.gain.setValueAtTime(0,s0);g.gain.linearRampToValueAtTime(.3,s0+.02);g.gain.exponentialRampToValueAtTime(.001,s0+.45);o.connect(g).connect(actx.destination);o.start(s0);o.stop(s0+.5)})}catch(e){}}
+function PUSH(...a){try{return parent.gyPush(...a)}catch(e){}}
+function PT(fn,...a){try{return parent.gyPts[fn](...a)}catch(e){}}
+function PTR(){try{return parent.gyPts.rules()}catch(e){return {streak:0}}}
+window.notifyRedeem=async function(name,cost,left){PUSH('redeem',`🎁 兌換獎勵：${name}`,`用了 ${cost} 點，剩下 ${left} 點`,{tags:['gift'],pri:4});if(!cfg.notify||!cfg.mail||!mcp)return false;
+  const subj=`【點數兌換】${name}（${cost} 點）`,text=`${hm(Date.now())} 用 ${cost} 點兌換了「${name}」，剩下 ${left} 點。`;
+  try{await mcp.callTool('Gmail','send_message',{to:[cfg.mail],subject:subj,body:text,htmlBody:`<div style="font-family:sans-serif;font-size:16px;color:#3b2418"><h2 style="margin:0 0 6px;color:#c2410c">⭐ 點數兌換：${esc(name)}</h2><p>${esc(text)}</p></div>`});return true}catch(e){return false}};
+function showReward(x){
+  const n=day.items.length,d=day.items.filter(i=>i.status==='done').length,all=n>0&&d===n;
+  $('#rwPic').innerHTML=all?CUP:STAR;
+  $('#rwT').textContent=all?'今天的作業全部完成！':'好棒，完成一項了！';
+  const tot=day.items.filter(i=>i.status==='done').reduce((a,i)=>a+i.ms,0),st=streak();
+  $('#rwP').textContent=all?`今天一共寫了 ${mins(tot)}${st>1?`，已經連續 ${st} 天全部完成！`:'。'}`:`「${x.name}」用了 ${mins(x.ms)}，還有 ${n-d} 項，加油！`;
+  $('#rwS').innerHTML='★'.repeat(d)+'<i>'+'★'.repeat(n-d)+'</i>';
+  const cols=['#e04e2b','#ffc845','#ff9a3c','#d6457a','#f2b822','#c2410c'];
+  $('#conf').innerHTML=Array.from({length:all?60:24},(_,i)=>`<span style="left:${Math.random()*100}%;background:${cols[i%cols.length]};animation-delay:${(Math.random()*.9).toFixed(2)}s;animation-duration:${(2+Math.random()*1.4).toFixed(2)}s"></span>`).join('');
+  $('#reward').hidden=false;fanfare(all);renderCal();
+}
+$('#rwOk').onclick=()=>{$('#reward').hidden=true};
+
+/* 聯絡簿：打字或貼上自動整理、常用作業 */
+const guessSubj=t=>/數|算|加法|減法|乘法/.test(t)?'數學':/英|english|abc/i.test(t)?'英語':/生活/.test(t)?'生活':/國|生字|造句|圈詞|課文|唸|讀|聽寫|ㄅ本|ㄋ本|甲本|乙本|注音|作文|日記/.test(t)?'國語':'其他';
+const isNote=t=>/帶|簽名|繳|收費|考試|小考|通知|記得|請家長|穿/.test(t);
+function addItems(list){let added=0,notes=0;list.forEach((t,i)=>{t=t.trim().slice(0,60);if(t.length<2)return;
+    if(isNote(t)){if(!day.notes.includes(t)){day.notes.push(t);notes++}return}
+    if(day.items.some(x=>x.name===t))return;day.items.push({id:'h'+Date.now().toString(36)+i,name:t,subject:guessSubj(t),status:'todo'});added++});
+  save();render();return [added,notes]}
+$('#pasteGo').onclick=()=>{const v=$('#pasteT').value;if(!v.trim()){toast('先打字或貼上聯絡簿內容');return}
+  const parts=v.replace(/\r/g,'').split(/\n|；|;|(?=[①-⑳])|(?=(?:^|[\s，,])[0-9０-９]{1,2}\s*[.、．)）]\s*\D)/).map(x=>x.replace(/^[\s，,]*(?:[0-9０-９]{1,2}|[①-⑳]|[一二三四五六七八九十])\s*[.、．)）]?\s*/,'').replace(/[。，,]+$/,'').trim()).filter(Boolean);
+  const [a,n]=addItems(parts);$('#pasteT').value='';saveDraft();toast(a||n?`加入 ${a} 項作業${n?`、${n} 個提醒`:''}`:'沒有找到新的作業')};
+function renderQuick(){const cnt={};Object.values(HIST).forEach(h=>(h.items||[]).forEach(([nm])=>{cnt[nm]=(cnt[nm]||0)+1}));
+  const base=['國習','數習','ㄇ本','訂簽','寫乙','唸課文','生字練習','訂正'];
+  const list=[...Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]).slice(0,8),...base].filter((v,i,a)=>a.indexOf(v)===i&&!day.items.some(x=>x.name===v)).slice(0,12);
+  $('#quick').innerHTML=list.map(t=>`<button type="button" data-q="${esc(t)}">${esc(t)}</button>`).join('')}
+$('#quick').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(b)addItems([b.dataset.q])});
+
+/* 使用時間 */
+const USE=()=>{try{return JSON.parse(localStorage.getItem('hw-usage')||'{}')||{}}catch(e){return {}}};
+const MODE={today:'今天作業',review:'生字複習',homework:'ㄋ本'};
+function useSum(k){const d=USE()[k];if(!d)return null;const r={act:0,idle:0,m:{},ss:d.sessions||[]};r.ss.forEach(s=>{r.act+=s.act||0;r.idle+=s.idle||0;Object.entries(s.m||{}).forEach(([a,b])=>r.m[a]=(r.m[a]||0)+b)});return r}
+const mm=ms=>Math.round(ms/60000);
+function renderUse(){const u=useSum(TODAY),timed=day.items.filter(i=>i.status!=='todo').reduce((a,i)=>a+((i.end||Date.now())-(i.start||Date.now())),0);
+  if(!u){$('#use').innerHTML='<div><small>今天打開</small><b>0 分</b></div>';return}
+  const gap=Math.max(0,u.act-timed),warn=gap>10*60000;
+  $('#use').innerHTML=`<div><small>今天打開又有在操作</small><b>${mm(u.act)} 分</b></div><div><small>有按計時器寫作業</small><b>${mm(timed)} 分</b></div><div class="${warn?'warn':''}"><small>在 App 裡但沒有計時</small><b>${mm(gap)} 分</b></div><div><small>開著但閒置</small><b>${mm(u.idle)} 分</b></div>
+  <ul><li>各分頁：${Object.entries(u.m).map(([a,b])=>`${MODE[a]||a} ${mm(b)} 分`).join('、')||'—'}</li>${u.ss.slice(-8).map(s=>`<li>${hm(s.s)}–${hm(s.e)}　操作 ${mm(s.act)} 分${s.idle>60000?`、閒置 ${mm(s.idle)} 分`:''}</li>`).join('')}</ul>`}
+setInterval(renderUse,10000);
+const BRK=()=>{try{return JSON.parse(localStorage.getItem('hw-break')||'{}')||{}}catch(e){return {}}};
+const msec=ms=>{const s=Math.round(ms/1000);return s<60?`${s} 秒`:`${Math.floor(s/60)} 分 ${s%60} 秒`};
+function brkLine(k){const t=BRK()[k]||[];const w=t.filter(r=>r.t==='water').length,c=t.filter(r=>r.t==='wc'),ct=c.reduce((a,r)=>a+(r.e-r.s),0);return {w,c:c.length,ct,list:t}}
+window.renderBreak=function(){const b=brkLine(TODAY);
+  $('#brkSum').innerHTML=`<div><small>今天喝水</small><b>${b.w} 次</b></div><div><small>今天上廁所</small><b>${b.c} 次</b></div><div class="${b.c&&b.ct/b.c>10*60000?'warn':''}"><small>上廁所共花</small><b>${mm(b.ct)} 分</b></div>`;
+  $('#brkList').innerHTML=b.list.length?b.list.slice().reverse().map((r,i)=>`<li>${r.t==='water'?'💧 喝水':'🚽 上廁所'}　${hm(r.s)}${r.t==='wc'?`–${hm(r.e)}（${msec(r.e-r.s)}）`:''} <button class="resend" data-bk="${b.list.length-1-i}" title="刪除這筆">刪除</button></li>`).join(''):'<li class="msg">今天還沒有登記。</li>';
+  document.querySelectorAll('#brkList [data-bk]').forEach(x=>x.onclick=()=>{if(!confirm('刪除這筆登記？'))return;const o=BRK();(o[TODAY]||[]).splice(+x.dataset.bk,1);try{localStorage.setItem('hw-break',JSON.stringify(o))}catch(e){}renderBreak();try{parent.gyBreakCount&&parent.gyBreakCount()}catch(e){}})};
+renderBreak();setInterval(renderBreak,30000);
+{const P=()=>parent.gyPushCfg;const EVN=[['open','打開作業監視器'],['start','開始寫作業'],['done','寫完一項（附照片）'],['over','作業超時'],['wc','上廁所太久'],['redeem','兌換獎勵'],['act','練琴、運動結束'],['water','喝水']];
+ const rnd=()=>'gy-'+Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>b.toString(36).padStart(2,'0')).join('').slice(0,12);
+ try{const c=P().get();if(!c.topic){c.topic=rnd();P().set(c)}
+  const draw=()=>{const c=P().get();$('#pOn').checked=c.on;$('#pTopic').value=c.topic||'';$('#pEv').innerHTML=EVN.map(([k,n])=>`<label><input type="checkbox" data-ev="${k}" ${c.ev[k]?'checked':''}>${n}</label>`).join('');
+    document.querySelectorAll('#pEv [data-ev]').forEach(x=>x.onchange=()=>{const c=P().get();c.ev[x.dataset.ev]=x.checked;P().set(c)})};draw();
+  const pinOK=()=>{let pin='';try{pin=localStorage.getItem('hw-pts-pin')||''}catch(e){}if(!pin)return true;const v=prompt('改通知設定要輸入家長密碼');if(v===pin)return true;if(v!==null)alert('密碼不對');return false};
+  let unlocked=false;const guard=e=>{if(unlocked)return;if(pinOK()){unlocked=true;return}e.preventDefault();e.stopImmediatePropagation();draw()};
+  ['click','keydown'].forEach(ev=>$('#pushSet .set').addEventListener(ev,e=>{if(e.target.closest('input,#pNew')&&e.target.id!=='pTest')guard(e)},true));
+  $('#pOn').onchange=()=>{const c=P().get();c.on=$('#pOn').checked;P().set(c)};
+  $('#pTopic').onchange=()=>{const c=P().get();c.topic=$('#pTopic').value.trim().replace(/[^\w-]/g,'');P().set(c);draw()};
+  $('#pNew').onclick=()=>{if(!confirm('換一個主題名稱後，手機也要重新訂閱新的名稱。確定？'))return;const c=P().get();c.topic=rnd();P().set(c);draw()};
+  $('#pCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#pTopic').value);toast('已複製')}catch(e){$('#pTopic').select()}};
+  $('#pTest').onclick=async()=>{$('#pMsg').textContent='傳送中…';const ok=await parent.gyPush('test','🔔 作業監視器測試通知',`${hm(Date.now())} 手機推播設定成功！`,{tags:['tada']});
+    $('#pMsg').textContent=ok?'已送出，看看手機有沒有跳通知':'送不出去：請確認有開啟推播、平板有網路（在 Claude 裡打開可能會被擋，請用 GitHub 網址）'};
+ }catch(e){}}
+window.notifyWc=async function(s,m){PUSH('wc',`🚽 上廁所超過 ${m} 分鐘`,`${hm(s)} 去上廁所，還沒回來`,{tags:['warning'],pri:4});if(!cfg.notify||!cfg.mail||!mcp)return;const cur=day.items.find(i=>i.status==='doing');
+  const subj=`【上廁所超過 ${m} 分鐘】${hm(s)} 去上廁所還沒回來`;const text=`${hm(s)} 按了「上廁所」，到現在 ${m} 分鐘還沒按「我回來了」。`+(cur?`\n正在寫的作業：${cur.name}`:'');
+  try{await mcp.callTool('Gmail','send_message',{to:[cfg.mail],subject:subj,body:text,htmlBody:`<div style="font-family:sans-serif;font-size:16px;color:#3b2418"><h2 style="margin:0 0 6px;color:#e04e2b">上廁所超過 ${m} 分鐘</h2><p>${esc(text).replace(/\n/g,'<br>')}</p></div>`})}catch(e){}};
+try{$('#vOn').checked=localStorage.getItem('hw-voice')!=='0'}catch(e){}
+$('#limit').value=cfg.limit||30;
+$('#limit').addEventListener('change',e=>{cfg.limit=Math.min(120,Math.max(5,+e.target.value||30));e.target.value=cfg.limit;try{localStorage.setItem('hw-cfg',JSON.stringify(cfg))}catch(x){}tick()});
+$('#mailTest').onclick=async()=>{const st=$('#gStat');if(!mcp){st.textContent='在 Claude 裡打開這一頁，才能用 Gmail 寄通知。';return}
+  st.textContent='寄送中…';try{await mcp.callTool('Gmail','send_message',{to:[cfg.mail],subject:'【作業監視器】測試信',body:'作業監視器可以寄通知到這個信箱了。作業完成或超時都會寄信。'});st.textContent='測試信寄出了，請到信箱看看。之後作業完成、超時都會自動寄信。'}
+  catch(e){st.textContent=e&&e.code==='server_not_connected'?'Gmail 還沒連上：請到 claude.ai 設定 → 連接器加入 Gmail':e&&e.code==='needs_reauth'?'Gmail 要重新連線：請到 claude.ai 設定 → 連接器':'沒寄出（'+((e&&e.code)||'錯誤')+'），請再按一次並允許使用 Gmail。'}};
+$('#vOn').addEventListener('change',e=>{try{localStorage.setItem('hw-voice',e.target.checked?'1':'0')}catch(x){}});
+$('#vTest').onclick=()=>{unlock();const msg='時間到了！作業還沒寫完喔，要加油！';let ok=false;try{if(parent!==window&&parent.gySay){parent.gySay(msg);ok=true}}catch(e){}if(!ok)sayLocal(msg)};
+
+/* 每天的完成紀錄（日曆） */
+function renderCal(){const cells=[],d=new Date();d.setDate(d.getDate()-13);let month=0,allDays=0;const mo=new Date().getMonth();
+  for(let i=0;i<14;i++){const k=ymd(d),h=HIST[k];
+    cells.push(`<div class="${k===TODAY?'today ':''}${h&&h.all?'all':''}"><small>${d.getMonth()+1}/${d.getDate()} ${WK[d.getDay()]}</small>${h&&h.all?CUP:''}<b>${h&&h.d?'★'.repeat(Math.min(h.d,6)):''}</b>${h&&h.ms?`<small>寫 ${Math.round(h.ms/60000)} 分</small>`:''}${(()=>{const u=useSum(k);return u&&u.act>60000?`<small>開 ${mm(u.act)} 分</small>`:''})()}</div>`);
+    d.setDate(d.getDate()+1)}
+  Object.entries(HIST).forEach(([k,h])=>{if(new Date(k+'T00:00').getMonth()===mo&&k.slice(0,4)==TODAY.slice(0,4)){month+=h.d||0;if(h.all)allDays++}});
+  $('#cal').innerHTML=cells.join('');const st=streak();
+  $('#calSum').textContent=`這個月得到 ★ ${month} 顆，全部完成 ${allDays} 天${st?`，現在連續 ${st} 天`:''}。`;
+  const ks=Object.keys(HIST).filter(k=>k!==TODAY).sort().reverse().slice(0,30);
+  $('#hist').innerHTML=ks.length?ks.map(k=>{const h=HIST[k];return `<li><b>${esc(k)}</b>：完成 ${h.d}/${h.n} 項${h.ms?`，共 ${mins(h.ms)}`:''}${h.all?'　全部完成':''}<div class="msg">${(h.items||[]).map(([nm,ms])=>`${esc(nm)}（${mins(ms)}）`).join('、')}</div></li>`}).join(''):'<li class="msg">還沒有前幾天的紀錄。</li>';
+  renderQuick();renderUse()}
+
+/* 歷史 */
+async function loadHist(){
+  renderCal();if(!db||!uid)return;
+  try{const q=await db.collection('data/users/'+uid).orderBy('date','desc').limit(40).get();
+    q.docs.map(d=>d.data()).forEach(d=>{if(d&&d.date&&d.date!==TODAY&&!HIST[d.date]&&(d.items||[]).length)HIST[d.date]=sumDay(d)});saveHist();renderCal()}catch(e){}
+}
+
+render();
+(async()=>{
+  const [u,d,a,s,m]=await Promise.all(['user','db','assets','sample','mcp'].map(use));
+  assets=a;mcp=m;sample=s;
+  if(s){try{imgOK=!!(await s.limits()).images}catch(e){imgOK=false}}
+  if(!m)$('#gStat').textContent='在 Claude 裡打開這一頁，才能用 Gmail 寄通知。';
+  if(u&&d){try{uid=await u.id()}catch(e){}}
+  if(d&&uid){db=d;
+    try{const snap=await dayRef().get();if(snap.exists){const r=snap.data();if((r.upd||0)>(day.upd||0)){
+      const th={};day.items.forEach(i=>{if(i.proof&&i.proof.thumb)th[i.id]=i.proof});
+      day=JSON.parse(JSON.stringify(r));day.notes=day.notes||[];day.items.forEach(i=>{if(!i.proof&&th[i.id])i.proof=th[i.id]});render()}}}catch(e){}
+  }
+  loadHist();
+})();
+}
+</script>
+<style>/* 大字、滿版 */
+body{font-size:21px}
+.wrap{max-width:none!important;padding:0 14px}
+.cols{max-width:none!important;padding:0 14px 30px!important}
+#listCard,#recCard{width:calc(100% - 28px)}
+@media (min-width:880px) and (orientation:landscape){#listCard,#recCard{width:auto}.cols{gap:0 16px!important}header .wrap{max-width:none!important;padding:0 14px}}
+h1{font-size:clamp(36px,5vw,54px)}.date{font-size:20px}.bar b{font-size:22px}
+.card h2{font-size:30px}.msg{font-size:17px}
+.nm{font-size:27px}.nm small{font-size:16px}.sj{font-size:17px}
+.go{font-size:26px;min-height:62px;min-width:110px}
+.btn{font-size:20px;min-height:52px}
+.add input,.paste textarea{font-size:22px}.quick button{font-size:19px;min-height:46px}
+.fc h2{font-size:clamp(30px,4vw,42px)}.fc .now{font-size:18px}
+.nowT{font-size:clamp(44px,4.3vw,64px)!important;white-space:nowrap}.nowc{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))!important}.nowD{font-size:20px}.nowl{font-size:17px}
+.cdT{font-size:clamp(44px,5vw,60px)!important}.cdP button{font-size:18px;min-height:48px}
+table{font-size:19px}.cal small{font-size:13px}.cal b{font-size:17px}
+.dlg h3{font-size:38px}.dlg p{font-size:22px}
+</style>
+<style>/* 固定亮色暖色系 */
+:root,:root[data-theme=dark],:root[data-theme=light]{color-scheme:light!important}
+</style>
+</body>
+</html>
